@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DSH 做题助手
 // @namespace    local.dsh
-// @version      1.1.2
+// @version      1.1.3
 // @description  面板内直连大模型 API：读取页面题目、把答案填回页面。可选思考强度与模型，显示 token 与花销。不自动提交。
 // @match        *://*.chaoxing.com/*
 // @match        *://chaoxing.com/*
@@ -755,7 +755,7 @@
 
   const head = document.createElement('div');
   head.style.cssText = 'padding:9px 12px;background:#26324a;font-weight:600;display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none;touch-action:none';
-  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.1.2</span></span>'
+  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.1.3</span></span>'
     + '<span id="dsh-tick" style="flex:1 1 auto;margin:0 10px;font-weight:400;font-size:11px;color:#8fa3c8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:none"></span>'
     + '<span style="display:flex;gap:4px;align-items:center;margin-left:auto;flex:0 0 auto">'
     + '<span id="dsh-cfg" class="dsh-ctl" title="设置">设置</span>'
@@ -877,6 +877,43 @@
       .map((b) => String(b.textContent || '').trim())
       .filter((t) => t && t.length <= 8);
     sys('按钮：' + Array.from(new Set(texts)).slice(0, 24).join(' / '), '#9fb4d8');
+
+    // 选项候选：class 里带 answer/option/choice/radio 的元素
+    const map = new Map();
+    Array.from(document.querySelectorAll('div,li,span,p,td,label')).forEach((el) => {
+      const cls = String(el.className || '');
+      if (!/answer|option|choice|radio|select|checked|cur\b/i.test(cls)) return;
+      const key = el.tagName.toLowerCase() + '.' + cls.trim().split(/\s+/).slice(0, 3).join('.');
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    const top = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (top.length) {
+      sys('选项候选：' + top.map((x) => x[0] + ' ×' + x[1]).join(' | '), '#9fb4d8');
+    } else {
+      sys('选项候选：无（class 里没有相关关键字）', '#ffb454');
+    }
+
+    // 字母开头的元素：A. / A、/ A． 这种，通常是选项
+    const letters = [];
+    Array.from(document.querySelectorAll('div,li,span,p')).forEach((el) => {
+      if (el.children.length > 2) return;
+      const t = String(el.textContent || '').trim();
+      if (t.length < 2 || t.length > 120) return;
+      if (!/^[A-E][\s]*[.、．:：)]/.test(t)) return;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      letters.push(el.tagName.toLowerCase() + '.' + String(el.className || '').trim().split(/\s+/).slice(0, 2).join('.') + ' :: ' + t.slice(0, 24));
+    });
+    if (letters.length) {
+      sys('字母开头元素 ' + letters.length + ' 个，前 5：', '#9fb4d8');
+      letters.slice(0, 5).forEach((x) => sys('  ' + x, '#9fb4d8'));
+    } else {
+      sys('字母开头元素：无', '#ffb454');
+    }
+
+    // 题目容器
+    sys('题目容器：.questionLi ×' + n('.questionLi') + ' · .TiMu ×' + n('.TiMu') + ' · .mark_item ×' + n('.mark_item')
+      + ' · .questionItem ×' + n('.questionItem') + ' · .qItem ×' + n('.qItem'), '#9fb4d8');
   };
 
   const skipWrap = document.createElement('label');
