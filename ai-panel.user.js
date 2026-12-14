@@ -1,11 +1,10 @@
 // ==UserScript==
 // @name         DSH 做题助手
 // @namespace    local.dsh
-// @version      1.0.3
+// @version      1.1.1
 // @description  面板内直连大模型 API：读取页面题目、把答案填回页面。可选思考强度与模型，显示 token 与花销。不自动提交。
-// @match        *://mooc1.chaoxing.com/*
-// @match        *://mooc1-1.chaoxing.com/*
-// @match        *://mooc2-ans.chaoxing.com/*
+// @match        *://*.chaoxing.com/*
+// @match        *://chaoxing.com/*
 // @match        *://*.ulearning.cn/*
 // @match        *://ulearning.cn/*
 // @grant        GM_xmlhttpRequest
@@ -754,7 +753,7 @@
 
   const head = document.createElement('div');
   head.style.cssText = 'padding:9px 12px;background:#26324a;font-weight:600;display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none;touch-action:none';
-  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.0.3</span></span>'
+  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.1.1</span></span>'
     + '<span id="dsh-tick" style="flex:1 1 auto;margin:0 10px;font-weight:400;font-size:11px;color:#8fa3c8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:none"></span>'
     + '<span style="display:flex;gap:4px;align-items:center;margin-left:auto;flex:0 0 auto">'
     + '<span id="dsh-cfg" class="dsh-ctl" title="设置">设置</span>'
@@ -1057,7 +1056,7 @@
     if (!rows.length && !on && !onCoursewarePage()) { chainBar.style.display = 'none'; return; }
     chainBar.style.display = 'flex';
     const pend = pendingRows();
-    chainBtn.textContent = on ? '停止自动推进' : (rows.length ? '连播剩余专题' : '开始自动推进');
+    chainBtn.textContent = on ? '停止连播' : (rows.length ? '连播剩余专题' : '开始连播');
     chainBtn.style.background = on ? '#8a3b3b' : '#2f5d8a';
     chainStat.textContent = rows.length
       ? ('共 ' + rows.length + ' 个 · 本轮已打开 ' + (rows.length - pend.length) + ' 个')
@@ -2170,6 +2169,7 @@
   setInterval(() => { updateChainUI(); updateButtons(); if (chainOn() && !currentVideo()) chainOpenNext(); }, 3000);
   setInterval(autoAdvanceTick, 400);
   setInterval(captureBriefOnce, 1200);
+
   setTimeout(captureBriefOnce, 600);
   setTimeout(updateButtons, 800);
   }
@@ -2210,12 +2210,30 @@
   }
 
   function hasPlayer() {
-    if (deepVideos().length) return true;
+    // 只认"看得见且确实有内容"的视频：避免首页宣传位、隐藏的播放器模板误判
+    const vs = deepVideos();
+    for (let i = 0; i < vs.length; i++) {
+      const v = vs[i];
+      const r = v.getBoundingClientRect();
+      if (!v.paused) return true;                       // 正在播
+      if (r.width < 160 || r.height < 90) continue;     // 太小/隐藏
+      if (v.videoWidth > 0) return true;
+      if (isFinite(Number(v.duration)) && Number(v.duration) > 0) return true;
+    }
     try {
-      if (document.querySelector('.vjs-tech, .prism-player, .dplayer, video-js, .plyr, #player, .player, .video-js')) return true;
+      const box = Array.from(document.querySelectorAll('.vjs-tech, .prism-player, .dplayer, video-js, .plyr, #player, .player, .video-js'));
+      for (let i = 0; i < box.length; i++) {
+        const b = box[i];
+        const r = b.getBoundingClientRect();
+        if (r.width >= 200 && r.height >= 120) return true;
+      }
     } catch (e) {}
     const frames = Array.from(document.querySelectorAll('iframe'));
-    return frames.some((f) => /player|video|vod|media|mp4|courseware/i.test(f.src || ''));
+    return frames.some((f) => {
+      if (!/player|video|vod|media|mp4|courseware/i.test(f.src || '')) return false;
+      const r = f.getBoundingClientRect();
+      return r.width >= 200 && r.height >= 120;
+    });
   }
 
   function hasLearnRows() {
@@ -2235,10 +2253,11 @@
     if (/\/work\/list|studentcourse|chapter\/list/i.test(u)) return false;
     // 优学院：只在下列页面挂载，登录页、课程列表首页不弹
     if (/ulearning\.cn$/i.test(location.hostname)) {
-      // 课件栏 / 专题页 / 作业写作页
-      if (/\/course\/textbook/i.test(u)) return hasLearnRows() || hasSubmitBar() || hasPlayer();
-      if (/\/learnCourse\/|\/selfwork\/|stuWriting|\/work\/dowork|exam/i.test(u)) return true;
-      return hasSubmitBar() || hasPlayer();
+      // 优学院只在三类页面挂载：课件栏 / 专题页 / 作业写作页，其它一律不挂
+      if (/\/course\/textbook/i.test(location.href)) return hasLearnRows();
+      if (/\/learnCourse\//i.test(location.href)) return true;
+      if (/\/selfwork\/|stuWriting|\/work\/dowork|exam/i.test(location.href)) return true;
+      return false;
     }
     return hasSubmitBar() || hasPlayer();
   }
@@ -2289,5 +2308,6 @@
   })();
 
   // 播放一旦开始，说明肯定是播放页，立刻补挂面板
-  document.addEventListener('play', () => { if (!mounted) mountOnce(); }, true);
+  // 开始播放时补挂面板，但仍要走完整判据（首页宣传位也会触发 play，不能无条件挂）
+  document.addEventListener('play', () => { if (!mounted && hasQuestions()) mountOnce(); }, true);
 })();
