@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DSH 做题助手
 // @namespace    local.dsh
-// @version      1.1.3
+// @version      1.2.0
 // @description  面板内直连大模型 API：读取页面题目、把答案填回页面。可选思考强度与模型，显示 token 与花销。不自动提交。
 // @match        *://*.chaoxing.com/*
 // @match        *://chaoxing.com/*
@@ -68,7 +68,7 @@
     if (!rs.length) rs = Array.from(document.querySelectorAll('[role=radio],[role=checkbox]'));
     return rs.filter((r) => !(r.closest && r.closest('#' + PANEL_ID)));
   }
-  const wrapOf = (r) => r.closest('label') || r.closest('li') || r.parentElement || r;
+  const wrapOf = (r) => (r && r.__row) ? r.__row : (r.closest('label') || r.closest('li') || r.parentElement || r);
 
   function keyOf(r) {
     if (r.name) return 'name:' + r.name;
@@ -76,10 +76,96 @@
     return r.closest('ul,ol') || (w && w.parentElement) || document.body;
   }
 
+  /* ---- 兼容"没有 input 的单选/多选"（超星 doHomeWorkNew 这类） ---- */
+  function customRows() {
+    let rows = [];
+    try {
+      rows = Array.from(document.querySelectorAll('.answerBg, [class*="answerBg"], [class*="answer-item"], [class*="option-item"], li.answerItem'));
+    } catch (e) { return []; }
+    rows = rows.filter((el) => !(el.closest && el.closest('#' + PANEL_ID)));
+    // 去掉嵌套的外层，只留最内层的选项行
+    return rows.filter((el) => !rows.some((o) => o !== el && el.contains(o)));
+  }
+
+  function customGroups() {
+    const rows = customRows();
+    if (!rows.length) return [];
+    const byBox = new Map();
+    rows.forEach((el) => {
+      const box = (el.closest && (el.closest('.questionLi') || el.closest('.TiMu'))) || el.parentElement;
+      if (!box) return;
+      if (!byBox.has(box)) byBox.set(box, []);
+      byBox.get(box).push(el);
+    });
+    const out = [];
+    byBox.forEach((list, box) => {
+      if (list.length < 2) return;
+      out.push({ box: box, items: list });
+    });
+    return out;
+  }
+
+  const customBadge = (row) => {
+    try { return row.querySelector('[class*="num_option"], [class*="option_num"], [class*="optionIndex"], [class*="badge"]'); } catch (e) { return null; }
+  };
+
+  function customLetter(row) {
+    const b = customBadge(row);
+    const t = String((b && b.textContent) || '').trim().replace(/[.、．:：)]/g, '');
+    return /^[A-E]$/i.test(t) ? t.toUpperCase() : '';
+  }
+
+  function customText(row) {
+    let el = null;
+    try { el = row.querySelector('.answer_p, [class*="answer_p"], [class*="optionText"], [class*="option-text"]'); } catch (e) {}
+    let t = String((el && el.innerText) || row.innerText || '').replace(/\s+/g, ' ').trim();
+    const b = customBadge(row);
+    const bt = String((b && b.textContent) || '').trim();
+    if (bt && t.indexOf(bt) === 0) t = t.slice(bt.length).trim();
+    return t.replace(/^[A-E]\s*[.、．:：)]?\s*/, '').trim().slice(0, 200);
+  }
+
+  function customOn(row) {
+    try {
+      if (row.getAttribute('aria-checked') === 'true') return true;
+      if (row.getAttribute('aria-selected') === 'true') return true;
+      return /(^|\s)(cur|current|active|selected|checked|choose|chosen|on|check)(\s|$)/i.test(String(row.className || ''));
+    } catch (e) { return false; }
+  }
+
+  function customClick(row) {
+    if (customOn(row)) return true;
+    const before = String(row.className || '');
+    const targets = [row, customBadge(row), row.querySelector('label')].filter(Boolean);
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      try { t.click(); } catch (e) {}
+      if (customOn(row) || String(row.className || '') !== before) return true;
+      try {
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach((ev) => {
+          t.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true, view: window }));
+        });
+      } catch (e) {}
+      if (customOn(row) || String(row.className || '') !== before) return true;
+    }
+    return false;
+  }
+
   function groups() {
+    const cs = controls();
+    if (!cs.length) {
+      const cg = customGroups();
+      if (cg.length) {
+        return cg.map((g) => ({
+          custom: true,
+          kind: 'single',
+          items: g.items.map((row) => ({ __row: row, __box: g.box, __letter: customLetter(row), __text: customText(row) })),
+        }));
+      }
+    }
     const out = [];
     const idx = new Map();
-    for (const r of controls()) {
+    for (const r of cs) {
       const k = keyOf(r);
       let i = idx.get(k);
       if (i === undefined) { i = out.length; idx.set(k, i); out.push({ items: [] }); }
@@ -109,6 +195,7 @@
   }
 
   function optText(r) {
+    if (r && r.__text != null) return r.__text;
     const w = wrapOf(r);
     let t = r.getAttribute && r.getAttribute('aria-label');
     if (!t) t = raw(w);
@@ -137,11 +224,13 @@
 
   /* ================= 写页面 ================= */
   function isOn(r) {
+    if (r && r.__row) return customOn(r.__row);
     if (r.tagName === 'INPUT') return !!r.checked;
     return r.getAttribute('aria-checked') === 'true';
   }
 
   function clickOption(r) {
+    if (r && r.__row) return customClick(r.__row);
     // 关键保护：已经选中的选项不要再点。
     // 部分站点（含超星）点第二下会取消选择，会把用户已填的答案点掉。
     if (isOn(r)) return true;
@@ -755,7 +844,7 @@
 
   const head = document.createElement('div');
   head.style.cssText = 'padding:9px 12px;background:#26324a;font-weight:600;display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none;touch-action:none';
-  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.1.3</span></span>'
+  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.2.0</span></span>'
     + '<span id="dsh-tick" style="flex:1 1 auto;margin:0 10px;font-weight:400;font-size:11px;color:#8fa3c8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:none"></span>'
     + '<span style="display:flex;gap:4px;align-items:center;margin-left:auto;flex:0 0 auto">'
     + '<span id="dsh-cfg" class="dsh-ctl" title="设置">设置</span>'
