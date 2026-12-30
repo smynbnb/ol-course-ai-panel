@@ -17,16 +17,17 @@
 ## 安装
 
 1. 浏览器装 Tampermonkey（油猴）。
-2. 安装脚本，二选一：
-   - 打开 <https://raw.githubusercontent.com/smynbnb/ol-course-ai-panel/main/ai-panel.user.js>，Tampermonkey 会弹安装页。
+2. 安装脚本，三选一：
+   - **推荐（国内网络直连可用）**：打开 <https://fastly.jsdelivr.net/gh/smynbnb/ol-course-ai-panel@main/ai-panel.user.js>，Tampermonkey 会弹安装/更新页。这是 GitHub 仓库 `main` 分支的 jsDelivr 镜像。
+   - GitHub 官方 raw：<https://raw.githubusercontent.com/smynbnb/ol-course-ai-panel/main/ai-panel.user.js>。国内不少网络直连会被重置，需要能访问 `raw.githubusercontent.com` 的网络环境（如代理）。
    - 或新建脚本，整段粘贴文件内容后 `Ctrl+S`。
 3. 打开作业页或课件页，出现「DSH 做题助手」面板。
 
 ### 自动接收更新
 
-脚本头里的 `@updateURL` / `@downloadURL` 都指向本仓库 `main` 分支的 `ai-panel.user.js`（raw 地址）。从上面的 GitHub 链接安装后，Tampermonkey 会按自己的更新设置定时检查（默认大约每天一次），发现版本号更高时自动下载更新；也可以在 Tampermonkey 的「已安装脚本」里点「检查更新」立即检查。**只有推送到 `main` 且 `@version` 比已安装版本高的改动才会被接收。**
+脚本头里的 `@updateURL` / `@downloadURL` 都指向 jsDelivr 镜像的 `main` 分支 `ai-panel.user.js`（GitHub 官方 raw 在国内常被阻断，实测本机直连失败；镜像内容与本仓库 `main` 同步）。从上面的推荐镜像链接安装后，Tampermonkey 会按自己的更新设置定时检查（默认大约每天一次），发现版本号更高时自动下载更新；也可以在 Tampermonkey 的「已安装脚本」里点「检查更新」立即检查。**只有推送到 `main` 且 `@version` 比已安装版本高的改动才会被接收**；镜像有缓存，更新可能比 GitHub 晚几分钟到几小时。
 
-> 如果之前是从本地 `http://127.0.0.1:8788/ai-panel.user.js` 安装的 1.2.3 或更早版本：那一份的更新源是本地地址（本地服务不常驻，收不到 GitHub 更新）。打开上面的 GitHub 链接，按 Tampermonkey 提示更新/重新安装一次即可切到 GitHub 更新源；API key、模型、费用累计等设置保存在 Tampermonkey 的脚本存储里，正常「更新」不会清掉。
+> 如果之前是从本地 `http://127.0.0.1:8788/ai-panel.user.js` 安装的 1.2.3 或更早版本：那一份的更新源是本地地址（本地服务不常驻，收不到 GitHub 更新）。打开上面的推荐镜像链接，Tampermonkey 会提示版本更高，点「更新」即可切到 GitHub 镜像更新源；API key、模型、费用累计等设置保存在 Tampermonkey 的脚本存储里，正常「更新」不会清掉（1.2.1 → 1.2.2 → 1.2.3 已验证保留）。
 
 ## 配置（只需一次）
 
