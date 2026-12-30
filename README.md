@@ -18,7 +18,7 @@
 
 1. 浏览器装 Tampermonkey（油猴）。
 2. 安装脚本，三选一：
-   - **推荐（国内网络直连可用）**：打开 <https://fastly.jsdelivr.net/gh/smynbnb/ol-course-ai-panel@main/ai-panel.user.js>，Tampermonkey 会弹安装/更新页。这是 GitHub 仓库 `main` 分支的 jsDelivr 镜像。
+   - **推荐（国内网络直连可用）**：打开 <https://fastly.jsdelivr.net/gh/smynbnb/ol-course-ai-panel@34e5d8c/ai-panel.user.js>，Tampermonkey 会弹安装/更新页。这是 GitHub 仓库 jsDelivr 镜像中固定为 **1.2.5** 的版本：脚本自带指向 `main` 的自动更新地址，装好后就能自动收到后续版本；固定提交号可避免首次安装时拿到 CDN 还没刷新掉的旧缓存（旧缓存里的更新地址指向国内常被阻断的 GitHub raw）。
    - GitHub 官方 raw：<https://raw.githubusercontent.com/smynbnb/ol-course-ai-panel/main/ai-panel.user.js>。国内不少网络直连会被重置，需要能访问 `raw.githubusercontent.com` 的网络环境（如代理）。
    - 或新建脚本，整段粘贴文件内容后 `Ctrl+S`。
 3. 打开作业页或课件页，出现「DSH 做题助手」面板。
