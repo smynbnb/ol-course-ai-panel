@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DSH 做题助手
 // @namespace    local.dsh
-// @version      1.2.2
+// @version      1.2.3
 // @description  面板内直连大模型 API：读取页面题目、把答案填回页面。可选思考强度与模型，显示 token 与花销。不自动提交。
 // @match        *://*.chaoxing.com/*
 // @match        *://chaoxing.com/*
@@ -530,18 +530,37 @@
     });
   }
 
+  // 超星的公式图是「透明底 + 黑色字形」的 PNG。直接画到默认透明画布再转 JPEG，
+  // 透明像素会被编码成黑色，整张图就是纯黑一片。必须先铺白底再画图。
+  // 公式截图往往只有十几到几十像素宽，顺便把很小的图放大到最长边约 160px 并改用 PNG 无损保存，模型才看得清。
   function shrinkImage(dataUrl, maxSide) {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
         try {
-          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
+          const iw = img.naturalWidth || img.width;
+          const ih = img.naturalHeight || img.height;
+          if (!iw || !ih) { resolve(null); return; }
+          const longest = Math.max(iw, ih);
+          const tiny = longest < 160;
+          let scale = Math.min(1, maxSide / longest);
+          if (tiny) {
+            // 最长边补到 160px（最多放大 10 倍，避免极小图标被拉成马赛克）
+            scale = Math.max(scale, Math.min(160 / longest, 10));
+          }
+          const w = Math.max(1, Math.round(iw * scale));
+          const h = Math.max(1, Math.round(ih * scale));
           const cv = document.createElement('canvas');
           cv.width = w;
           cv.height = h;
-          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#ffffff';                 // 白底：透明像素不再变黑
+          ctx.fillRect(0, 0, w, h);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          // 小公式图用 PNG，避免 JPEG 把细笔划压糊；大图仍用 JPEG 控制体积
+          if (tiny) { resolve(cv.toDataURL('image/png')); return; }
           resolve(cv.toDataURL('image/jpeg', 0.8));
         } catch (e) { resolve(dataUrl); }
       };
@@ -863,7 +882,7 @@
 
   const head = document.createElement('div');
   head.style.cssText = 'padding:9px 12px;background:#26324a;font-weight:600;display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none;touch-action:none';
-  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.2.2</span></span>'
+  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.2.3</span></span>'
     + '<span id="dsh-tick" style="flex:1 1 auto;margin:0 10px;font-weight:400;font-size:11px;color:#8fa3c8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:none"></span>'
     + '<span style="display:flex;gap:4px;align-items:center;margin-left:auto;flex:0 0 auto">'
     + '<span id="dsh-cfg" class="dsh-ctl" title="设置">设置</span>'
