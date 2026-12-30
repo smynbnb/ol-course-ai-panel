@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DSH 做题助手
 // @namespace    local.dsh
-// @version      1.2.1
+// @version      1.2.2
 // @description  面板内直连大模型 API：读取页面题目、把答案填回页面。可选思考强度与模型，显示 token 与花销。不自动提交。
 // @match        *://*.chaoxing.com/*
 // @match        *://chaoxing.com/*
@@ -61,6 +61,19 @@
   const pageWin = () => {
     try { return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; } catch (e) { return window; }
   };
+
+  /* ================= 题目容器 ================= */
+  const QUESTION_BOX_SEL = '.questionLi, .mark_item, .TiMu';
+
+  // 只保留最内层的题目容器。超星整页外面还套了一层 <div class="fanyaMarking TiMu" id="fanyaMarking">，
+  // 它在文档序里排在每个 .questionLi 前面；外层容器不是一道题，不能拿来当某道题的 host。
+  function questionBoxes() {
+    const all = Array.from(document.querySelectorAll(QUESTION_BOX_SEL));
+    return all.filter((b) => !all.some((o) => o !== b && b.contains(o)));
+  }
+
+  // 离控件最近的一层容器才是它所属的题（closest 由内向外找，不受文档序影响）
+  const nearestQuestionBox = (el) => (el && el.closest && el.closest(QUESTION_BOX_SEL)) || null;
 
   /* ================= 读页面 ================= */
   function controls() {
@@ -314,7 +327,8 @@
     }
 
     // 没有"第N空"标记、但答题区是富文本编辑器的，本质仍是填空题
-    Array.from(document.querySelectorAll('.questionLi, .mark_item, .TiMu')).forEach((b) => {
+    // 只遍历最内层容器：整页外层 .TiMu 若也算进来，会被误当成一个超大填空位
+    questionBoxes().forEach((b) => {
       if (seen.has(b)) return;
       if (b.querySelector('input[type=radio], input[type=checkbox]')) return;
       if (b.querySelector('input[type=file]') && !b.querySelector(EDITOR_SEL)) return;
@@ -375,6 +389,8 @@
     const cls = String(im.className || '') + ' ' + String(im.id || '') + ' ' + String(im.getAttribute('alt') || '');
     if (/icon|logo|avatar|emoji|badge|sprite/i.test(cls)) return false;
     const r = im.getBoundingClientRect();
+    // 超星的公式图片 class 固定叫 ans-latex-moudle（站方拼写），常常只是 14×11 的一个符号，也是题目内容
+    if (/ans-latex-moudle|latex|mathjax/i.test(cls)) return r.width > 0 && r.height > 0;
     if (r.width < 16 || r.height < 12) return false;   // 只挡真正的装饰点
     return true;
   }
@@ -413,7 +429,7 @@
     await revealBlanks();
     const gs = groups();
     const slots = blankSlots();
-    const boxes = Array.from(document.querySelectorAll('.questionLi, .mark_item, .TiMu'));
+    const boxes = questionBoxes();
 
     const reg = {
       list: [],
@@ -431,9 +447,10 @@
 
     const boxOf = (el) => {
       if (!el || el.nodeType !== 1) return null;
-      for (let i = 0; i < boxes.length; i++) {
-        if (boxes[i].contains(el)) return boxes[i];
-      }
+      // 必须是"最近的一层"题目容器：按文档序取第一个 contains() 命中的，会先命中整页外层 .TiMu，
+      // 导致所有题目共用同一个 host，题干变成同一段页面前缀
+      const near = nearestQuestionBox(el);
+      if (near) return near;
       // 未知站点兜底：往上找第一个文字量像"一道题"的祖先
       let box = el;
       for (let k = 0; k < 10 && box && box.parentElement; k++) {
@@ -441,14 +458,15 @@
         const t = (box.innerText || '').trim();
         if (t.length >= 12) return box;
       }
-      return (el.closest && el.closest('.questionLi')) || (el.parentElement && el.parentElement.parentElement);
+      return (el.parentElement && el.parentElement.parentElement);
     };
 
     const questions = [];
     const usedBoxes = new Set();
 
     gs.forEach((g, i) => {
-      const host = boxOf(wrapOf(g.items[0]));
+      // 自定义选项组在分组时已确定自己的题目容器，优先用它；其余按最近容器找
+      const host = (g.custom && g.box && g.box.nodeType === 1) ? g.box : boxOf(wrapOf(g.items[0]));
       if (host) usedBoxes.add(host);
       const optList = wrapOf(g.items[0]).parentElement;
       const skip = host && optList && host !== optList && host.contains(optList) ? new Set([optList]) : null;
@@ -845,7 +863,7 @@
 
   const head = document.createElement('div');
   head.style.cssText = 'padding:9px 12px;background:#26324a;font-weight:600;display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none;touch-action:none';
-  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.2.1</span></span>'
+  head.innerHTML = '<span style="flex:0 0 auto">DSH 做题助手 <span style="opacity:.5;font-weight:400;font-size:11px">v1.2.2</span></span>'
     + '<span id="dsh-tick" style="flex:1 1 auto;margin:0 10px;font-weight:400;font-size:11px;color:#8fa3c8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:none"></span>'
     + '<span style="display:flex;gap:4px;align-items:center;margin-left:auto;flex:0 0 auto">'
     + '<span id="dsh-cfg" class="dsh-ctl" title="设置">设置</span>'
